@@ -1,0 +1,8 @@
+version: 2
+
+data_tests:
+  - name: assert_ticket_lifecycle
+    description: >
+      Open tickets require an empty close time. Closed and resolved tickets require
+      a close time at or after opening. Failure would corrupt backlog and average
+      resolution-time metrics.

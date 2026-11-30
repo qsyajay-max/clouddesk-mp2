@@ -1,0 +1,104 @@
+version: 2
+
+models:
+  - name: stg_accounts
+    description: One row per CloudDesk account. Trims text, standardizes region codes, and casts IDs and dates.
+    columns:
+      - name: account_id
+        description: Account business key used by tickets, subscriptions and users.
+        data_tests:
+          # Duplicate accounts multiply account dimension rows and ticket joins.
+          - unique
+          # A missing account ID makes linked activity impossible to attribute.
+          - not_null
+      - name: industry
+        description: Source industry. Missing values remain NULL in staging.
+      - name: region_code
+        description: Standardized uppercase region from the source.
+        data_tests:
+          # An unexpected code fragments regional ticket and revenue reporting.
+          - accepted_values:
+              arguments:
+                values: ['NA', 'EMEA', 'APAC', 'LATAM']
+
+  - name: stg_subscriptions
+    description: One row per subscription in the current extract. Provides typed values and the timestamp for subscription history.
+    columns:
+      - name: subscription_id
+        description: Subscription business key carried across versions in the snapshot.
+        data_tests:
+          # Duplicate keys can create competing current versions in the snapshot.
+          - unique
+          # Without a key, dbt cannot match a later update to its subscription.
+          - not_null
+      - name: account_id
+        description: Account associated with the subscription.
+        data_tests:
+          # A missing owner silently drops the subscription from account-level MRR.
+          - not_null
+          # An orphaned subscription contributes no revenue to any account in the dimension.
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+      - name: subscription_status
+        description: Normalized source status. Only active subscriptions contribute to active MRR.
+        data_tests:
+          # A missing status excludes the subscription from active MRR without a clear reason.
+          - not_null
+          # Values outside these statuses could bypass the active filter and understate MRR.
+          - accepted_values:
+              arguments:
+                values: ['active', 'churned']
+      - name: monthly_recurring_revenue
+        description: Monthly recurring revenue stored to two decimal places in source monetary units.
+        data_tests:
+          # SUM ignores NULL, so a missing MRR can silently understate account revenue.
+          - not_null
+      - name: updated_at
+        description: Source update timestamp used to detect and date changes in the snapshot.
+        data_tests:
+          # The timestamp strategy cannot order or set validity dates for a version without it.
+          - not_null
+
+  - name: stg_users
+    description: One row per user. Standardizes email addresses, roles and dates for account-level user metrics.
+    columns:
+      - name: user_id
+        description: User business key.
+        data_tests:
+          # Duplicate IDs inflate registered user counts and can inflate admin counts.
+          - unique
+          # A missing ID leaves a counted account user without a traceable identity.
+          - not_null
+      - name: account_id
+        description: Account the user belongs to.
+        data_tests:
+          # A missing account silently omits the user from account-level counts.
+          - not_null
+          # An unknown account also drops the user from the account dimension aggregates.
+          - relationships:
+              arguments:
+                to: ref('stg_accounts')
+                field: account_id
+      - name: user_role
+        description: Normalized role used to count account administrators.
+        data_tests:
+          # An unrecognized role can hide administrator seats from the admin count.
+          - accepted_values:
+              arguments:
+                values: ['admin', 'member', 'viewer']
+      - name: last_login_date
+        description: Date of the most recent recorded login. NULL means the source supplied no date.
+
+  - name: stg_tickets
+    description: One row per support ticket with typed timestamps and normalized priority, category and status.
+    columns:
+      - name: ticket_id
+        description: Source business key retained in the ticket fact.
+      - name: closed_at
+        description: Timestamp the ticket reached a terminal state. Open tickets retain a NULL.
+      - name: ticket_priority
+        description: Lowercase priority, so High and high are grouped together.
+      - name: ticket_status
+        description: Lowercase lifecycle state, so Closed and closed are grouped together.

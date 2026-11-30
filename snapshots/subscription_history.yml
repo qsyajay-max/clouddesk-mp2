@@ -1,0 +1,20 @@
+version: 2
+
+snapshots:
+  - name: subscription_history
+    relation: ref('stg_subscriptions')
+    description: >
+      Type 2 history with one row per observed subscription version. A newer
+      source updated_at ends the prior version and starts a new version.
+      The first run establishes the baseline. Deletion tracking is disabled.
+    config:
+      strategy: timestamp
+      unique_key: subscription_id
+      updated_at: updated_at
+    columns:
+      - name: subscription_id
+        description: Business key shared by all versions of the same subscription.
+      - name: dbt_valid_from
+        description: Start of this version using the subscription source's update timestamp.
+      - name: dbt_valid_to
+        description: End of this version. NULL marks the current version.

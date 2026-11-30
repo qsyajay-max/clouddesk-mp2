@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: clouddesk_raw
+    schema: raw
+    description: CloudDesk source extracts loaded as text columns from the supplied CSVs.
+    tables:
+      - name: accounts
+        description: One row per customer account. Industry can be blank.
+      - name: subscriptions
+        description: One row per subscription in the latest extract, with plan, seats, MRR, status and update timestamp.
+      - name: users
+        description: One row per user. A blank last login indicates no login date was recorded.
+      - name: tickets
+        description: One row per support ticket. A blank close time is expected for open tickets.

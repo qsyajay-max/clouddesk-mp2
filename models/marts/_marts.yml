@@ -1,0 +1,90 @@
+version: 2
+
+models:
+  - name: dim_account
+    description: >
+      One current row per CloudDesk account. Provides customer attributes and
+      current extract measures for customer and ticket reporting.
+    columns:
+      - name: account_id
+        description: Account business key and join target for ticket reporting.
+        data_tests:
+          # Duplicate dimension rows would double-count tickets in account-level reporting.
+          - unique
+          # Without an ID, a dimension row cannot be joined to its tickets.
+          - not_null
+      - name: company_name
+        description: Trimmed company display name.
+      - name: industry
+        description: Reportable industry. Accounts with no supplied industry are grouped as Unknown.
+      - name: region_code
+        description: Uppercase customer region code.
+      - name: signup_date
+        description: Date the account signed up.
+      - name: registered_user_count
+        description: Number of user rows registered under the account, regardless of login activity.
+      - name: admin_user_count
+        description: Number of registered users with the admin role.
+      - name: active_subscription_count
+        description: Number of subscriptions marked active in the current extract.
+      - name: active_mrr
+        description: >
+          Sum of monthly recurring revenue from the account's active subscriptions,
+          in the source's unspecified monetary units. Zero when there are none.
+          Aggregate at account grain to avoid repeating MRR across ticket rows.
+
+  - name: fct_tickets
+    description: >
+      One row per support ticket. Supports ticket counts, backlog by priority,
+      and elapsed resolution time. Joins to dim_account on account_id.
+    columns:
+      - name: ticket_id
+        description: Ticket business key and fact grain.
+        data_tests:
+          # A duplicated ticket inflates counts and overweights its resolution time.
+          - unique
+          # A missing ID prevents analysts from tracing a report row to its ticket.
+          - not_null
+      - name: account_id
+        description: Account that raised the ticket.
+        data_tests:
+          # A missing account removes the ticket from customer-level analysis.
+          - not_null
+          # An unmatched account causes an inner join to undercount tickets by region or industry.
+          - relationships:
+              arguments:
+                to: ref('dim_account')
+                field: account_id
+      - name: opened_date
+        description: Calendar date derived from the opening timestamp for daily grouping.
+      - name: opened_at
+        description: Timestamp when the ticket was raised.
+        data_tests:
+          # A missing start time leaves both the daily cohort and resolution duration undefined.
+          - not_null
+      - name: closed_at
+        description: Timestamp when the ticket closed or was resolved, or NULL for open tickets.
+      - name: ticket_priority
+        description: Normalized source priority used for backlog and response reporting.
+        data_tests:
+          # A missing priority leaves the ticket unassigned in priority-based backlog views.
+          - not_null
+          # An unexpected spelling creates a separate reporting bucket for the same urgency.
+          - accepted_values:
+              arguments:
+                values: ['low', 'medium', 'high', 'urgent']
+      - name: ticket_category
+        description: Normalized issue type such as billing, outage or bug.
+      - name: ticket_status
+        description: Normalized lifecycle state, used to identify the open backlog.
+        data_tests:
+          # A missing state makes the open flag unknown and undermines the backlog total.
+          - not_null
+          # An unexpected state can silently leave an open ticket out of the backlog count.
+          - accepted_values:
+              arguments:
+                values: ['open', 'resolved', 'closed']
+      - name: is_open
+        description: True when the normalized status is open.
+      - name: resolution_hours
+        description: Fractional hours between opening and closing. NULL while the ticket is open.

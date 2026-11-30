@@ -1,0 +1,19 @@
+name: clouddesk_mp2
+version: '1.0.0'
+config-version: 2
+profile: clouddesk_mp2
+require-dbt-version: ['>=1.10.6', '<1.12.0']
+
+model-paths: [models]
+snapshot-paths: [snapshots]
+test-paths: [tests]
+clean-targets: [target, dbt_packages]
+
+models:
+  clouddesk_mp2:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

@@ -1,0 +1,12 @@
+version: 2
+
+models:
+  - name: int_account_activity
+    description: >
+      One row per account. Aggregates users and active subscriptions independently
+      before joining, so multiple users and subscriptions cannot multiply each
+      other. Accounts without related activity receive zero counts and MRR.
+  - name: int_ticket_lifecycle
+    description: >
+      One row per ticket. Derives its opening date, open flag, and elapsed
+      opening-to-closing hours, including fractional hours when applicable.

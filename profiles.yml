@@ -1,0 +1,8 @@
+clouddesk_mp2:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('CLOUDDESK_DB_PATH', 'clouddesk.duckdb') }}"
+      schema: analytics
+      threads: 2
